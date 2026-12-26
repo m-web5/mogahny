@@ -1,0 +1,90 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>لوحة الأدمن (تجريبية)</title><link rel="stylesheet" href="site.css"></head><body><main class="wrap">
+<h1>لوحة الأدمن</h1><p id="msg" class="note" role="status" hidden></p>
+<form id="login" class="f">
+<label>اسم حسابك في GitHub<input name="owner" required dir="ltr"></label>
+<label>اسم المستودع<input name="repo" required dir="ltr"></label>
+<label>مفتاح الوصول (Token)<input name="token" type="password" required dir="ltr" autocomplete="off"></label>
+<button>دخول</button></form>
+<div id="panel" hidden>
+<div class="row"><button data-tab="items">المحتوى</button><button data-tab="settings">إعدادات ونصوص</button><button data-tab="branches">الفروع</button><button id="out" class="ghost">خروج</button></div>
+<div id="view"></div></div></main>
+<script src="common.js"></script><script>
+let G,D;
+const say=t=>{$('#msg').hidden=!t;$('#msg').textContent=t;if(t)scrollTo(0,0)};
+async function api(path,opt={}){
+  const r=await fetch(`https://api.github.com/repos/${encodeURIComponent(G.owner)}/${encodeURIComponent(G.repo)}${path}`,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+G.token,Accept:'application/vnd.github+json'}});
+  if(!r.ok){const e=new Error({401:'المفتاح غير صحيح أو منتهي.',403:'المفتاح لا يملك صلاحية الكتابة (Contents: Read and write).',404:'المستودع أو الملف غير موجود، تأكد من الاسمين ومن صلاحية المفتاح.',409:'تغيّر الملف أثناء الحفظ، أعد المحاولة.'}[r.status]||'خطأ من GitHub: '+r.status);e.status=r.status;throw e}
+  return r.json();
+}
+const toB64=bytes=>{let s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(s)};
+async function load(){const f=await api('/contents/data.json');D=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(f.content.replace(/\n/g,'')),c=>c.charCodeAt(0))));return f.sha}
+// نقرأ أحدث نسخة قبل كل حفظ حتى لا نمسح تعديلاً سابقاً
+async function save(change,message){
+  const sha=await load();change(D);
+  await api('/contents/data.json',{method:'PUT',body:JSON.stringify({message,sha,content:toB64(new TextEncoder().encode(JSON.stringify(D,null,1)))})});
+}
+async function upload(file){
+  if(!file)return '';
+  let blob=file,ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf','video/mp4':'mp4'}[file.type];
+  if(!ext)throw new Error('المسموح: صور JPG/PNG/WEBP أو PDF أو MP4.');
+  if(file.type.startsWith('image/')){
+    const i=await createImageBitmap(file),k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');
+    c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);
+    blob=await new Promise(r=>c.toBlob(r,'image/webp',.82));ext=blob.type==='image/webp'?'webp':'png';}
+  if(blob.size>20e6)throw new Error('الملف أكبر من 20 ميغابايت.');
+  const name=`up-${Date.now()}.${ext}`;
+  await api('/contents/'+name,{method:'PUT',body:JSON.stringify({message:'رفع ملف',content:toB64(new Uint8Array(await blob.arrayBuffer()))})});
+  return name;
+}
+const field=(n,l,v='',type='text')=>type==='area'?`<label>${l}<textarea name="${n}">${esc(v)}</textarea></label>`:`<label>${l}<input name="${n}" type="${type}" value="${esc(v)}"></label>`;
+const opts=(a,v)=>a.map(([k,n])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(n)}</option>`).join('');
+// ينفذ الحفظ مع تعطيل الزر وإظهار النتيجة
+function onSubmit(form,work){form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('button');b.disabled=true;say('جارٍ الحفظ…');
+  try{await work(form.elements);say('تم الحفظ. يظهر على الموقع خلال دقيقة أو دقيقتين.')}catch(x){say(x.message)}b.disabled=false}}
+function items(){
+  $('#view').innerHTML=`<div class="row">${Object.entries(TYPES).map(([k,v])=>`<button class="ghost" data-new="${k}">+ ${v.one}</button>`).join('')}</div>
+  <div class="table"><table>${D.items.slice().reverse().map(x=>`<tr><td>${esc(x.title)}</td><td>${TYPES[x.type].one}</td><td><button class="ghost" data-edit="${esc(x.id)}">تعديل</button> <button class="ghost" data-del="${esc(x.id)}">حذف</button></td></tr>`).join('')}</table></div>`;
+  document.querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>edit({id:String(Date.now()),type:b.dataset.new,title:'',category:'',date:new Date().toLocaleDateString('en-CA'),summary:'',body:'',image:'',branch:''}));
+  document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>edit(D.items.find(x=>x.id===b.dataset.edit)));
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('حذف المادة؟'))return;b.disabled=true;
+    try{await save(d=>d.items=d.items.filter(x=>x.id!==b.dataset.del),'حذف مادة');say('تم الحذف.');items()}catch(x){say(x.message);b.disabled=false}});
+}
+function edit(x){
+  const t=TYPES[x.type];say('');
+  $('#view').innerHTML=`<h2>${t.one}</h2><form class="f">${field('title','العنوان',x.title)}
+  <label>التصنيف<select name="category">${opts([['','—'],...t.cats.map(c=>[c,c])],x.category)}</select></label>
+  <label>الفرع<select name="branch">${opts([['','—'],...D.branches.map(b=>[b.name,b.name])],x.branch)}</select></label>
+  ${field('date','التاريخ',x.date,'date')}${field('summary','ملخص قصير',x.summary,'area')}${field('body','المحتوى',x.body,'area')}
+  <label>صورة أو ملف ${x.image?'(الحالي: '+esc(x.image)+')':''}<input name="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4"></label>
+  <button>حفظ ونشر</button></form>`;
+  onSubmit($('#view form'),async f=>{
+    if(!f.title.value.trim())throw new Error('العنوان مطلوب.');
+    const up=await upload(f.file.files[0]);
+    Object.assign(x,{title:f.title.value.trim(),category:f.category.value,branch:f.branch.value,date:f.date.value,summary:f.summary.value,body:f.body.value,image:up||x.image});
+    await save(d=>{const i=d.items.findIndex(y=>y.id===x.id);i<0?d.items.push(x):d.items[i]=x},'حفظ: '+x.title);f.file.value='';
+  });
+}
+function settings(){
+  const s=D.settings,keys=[['site_name','اسم المنصة'],['slogan','العبارة التعريفية'],['ticker','شريط الإعلانات (كل إعلان في سطر)','area'],['about','من نحن','area'],['family','عن العائلة','area'],['branches_intro','مقدمة الفروع','area'],['facebook','رابط فيسبوك'],['email','البريد الإلكتروني']];
+  $('#view').innerHTML=`<form class="f">${keys.map(([k,l,t])=>field(k,l,s[k],t)).join('')}<label>الصورة الرئيسية<input name="hero" type="file" accept="image/*"></label><button>حفظ</button></form>`;
+  onSubmit($('#view form'),async f=>{const hero=await upload(f.hero.files[0]);const v=Object.fromEntries(keys.map(([k])=>[k,f[k].value]));if(hero)v.hero=hero;
+    await save(d=>Object.assign(d.settings,v),'تعديل الإعدادات');f.hero.value=''});
+}
+function branches(){
+  $('#view').innerHTML=D.branches.map((b,i)=>`<details><summary>${esc(b.name)}</summary><form class="f" data-i="${i}">${field('intro','نبذة',b.intro,'area')}<label>صورة<input name="file" type="file" accept="image/*"></label><button>حفظ</button></form></details>`).join('');
+  document.querySelectorAll('[data-i]').forEach(form=>{const name=D.branches[form.dataset.i].name;onSubmit(form,async f=>{const up=await upload(f.file.files[0]),intro=f.intro.value;
+    await save(d=>{const b=d.branches.find(b=>b.name===name);b.intro=intro;if(up)b.image=up},'تعديل فرع '+name);f.file.value=''})});
+}
+async function enter(g){
+  G=g;say('جارٍ الاتصال…');
+  try{await load();try{sessionStorage.setItem('gh',JSON.stringify(g))}catch{}say('');$('#login').hidden=true;$('#panel').hidden=false;items()}
+  catch(x){say(x.message)}
+}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{say('');({items,settings,branches})[b.dataset.tab]()});
+$('#out').onclick=()=>{try{sessionStorage.removeItem('gh')}catch{}location.reload()};
+$('#login').onsubmit=e=>{e.preventDefault();const f=e.target.elements;enter({owner:f.owner.value.trim(),repo:f.repo.value.trim(),token:f.token.value.trim()})};
+// على رابط GitHub Pages نملأ الاسمين تلقائياً
+if(location.hostname.endsWith('.github.io')){const f=$('#login').elements;f.owner.value=location.hostname.split('.')[0];f.repo.value=location.pathname.split('/')[1]||location.hostname}
+let g;try{g=JSON.parse(sessionStorage.getItem('gh'))}catch{}if(g)enter(g);
+</script></body></html>

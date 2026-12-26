@@ -1,0 +1,41 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مجلس شباب عموم آل المغني</title><link rel="stylesheet" href="site.css"></head><body>
+<header><a class="logo" href="#/"><img id="logo" alt="شعار المجلس" width="56" height="56"><span id="name"></span></a>
+<div class="tools"><button id="theme" type="button" aria-label="تبديل الوضع">☾</button><button id="burger" type="button" aria-label="القائمة">☰</button></div></header>
+<nav id="menu"></nav><main id="main"><p class="wrap">جارٍ التحميل…</p></main><footer id="foot"></footer>
+<script src="common.js"></script><script>
+let D;
+const list=t=>D.items.filter(x=>x.type===t).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+const card=x=>`<article class="card">${x.image&&!/\.(pdf|mp4)$/.test(x.image)?`<img src="${esc(x.image)}" alt="${esc(x.title)}" loading="lazy">`:''}<h3><a href="#/item/${esc(x.id)}">${esc(x.title)}</a></h3><small>${esc(x.category)}</small><p>${esc(x.summary||x.body.slice(0,140))}</p></article>`;
+const grid=a=>a.length?`<div class="grid">${a.map(card).join('')}</div>`:'<p class="note">نعمل على توثيق هذا الجانب من ذاكرة العائلة، ونرحب بمساهمات أبناء آل المغني.</p>';
+const branches=()=>`<div class="brs">${D.branches.map(b=>`<a href="#/branch/${encodeURIComponent(b.name)}">${b.image?`<img src="${esc(b.image)}" alt="${esc(b.name)}" loading="lazy">`:esc(b.name)}</a>`).join('')}</div><p class="meta">عرض الأسماء لا يعبّر عن تسلسل نسبي أو ترتيب بين الفروع.</p>`;
+const sec=(title,inner,link,alt)=>`<section${alt?' class="alt"':''}><div class="head"><h2>${title}</h2>${link?`<a href="${link}">عرض الكل</a>`:''}</div>${inner}</section>`;
+const wrap=(title,inner)=>`<div class="wrap"><h1>${esc(title)}</h1>${inner}</div>`;
+function view(){
+  const [page,arg]=location.hash.slice(2).split('/'),s=D.settings;
+  if(!page){const tick=[...s.ticker.split('\n').filter(Boolean).map(t=>`<span>${esc(t)}</span>`),...list('announcement').slice(0,5).map(x=>`<a href="#/item/${esc(x.id)}">${esc(x.title)}</a>`)];
+    return `<section class="hero"><div><h1>${esc(s.site_name)}</h1><p>${esc(s.slogan)}</p><div class="row"><a class="btn" href="#/family">تعرّف على العائلة</a><a class="btn ghost" href="#/news">آخر الأنشطة</a></div></div><img class="cover" src="${esc(s.hero)}" alt="من لقاءات العائلة"></section>`
+    +(tick.length?`<div class="ticker">${tick.join('')}</div>`:'')+sec('آخر أخبار العائلة',grid(list('news').slice(0,6)),'#/news')+sec('فروع العائلة',branches(),'#/branches',true)
+    +sec('شخصيات من آل المغني',grid(list('person').slice(0,4)),'#/person')+sec('من لقاءات العائلة',grid(list('photo').slice(0,4)),'#/photo',true)}
+  if(page==='about')return wrap('من نحن',`<div class="read">${rich(s.about)}</div>`);
+  if(page==='family')return wrap('عن العائلة',`<div class="read">${rich(s.family)}</div>`);
+  if(page==='branches')return wrap('فروع عائلة آل المغني',`<p class="read">${esc(s.branches_intro)}</p>${branches()}`);
+  if(page==='branch'){const b=D.branches.find(b=>b.name===decodeURIComponent(arg||''));if(b)return wrap('فرع '+b.name,`<div class="read">${rich(b.intro)}</div>`+grid(D.items.filter(x=>x.branch===b.name)))}
+  if(TYPES[page])return wrap(TYPES[page].label,grid(list(page)));
+  if(page==='item'){const x=D.items.find(x=>x.id===arg);if(x){const f=esc(x.image);
+    const file=!x.image?'':/\.pdf$/.test(x.image)?`<p><a href="${f}">فتح ملف PDF</a></p>`:/\.mp4$/.test(x.image)?`<video class="lead" controls src="${f}"></video>`:`<img class="lead" src="${f}" alt="${esc(x.title)}">`;
+    return `<article class="wrap"><h1>${esc(x.title)}</h1><div class="meta">${esc([x.category,x.branch,x.type==='person'||x.type==='photo'?'':x.date].filter(Boolean).join(' · '))}</div>${file}<div class="read">${rich(x.summary)}${rich(x.body)}</div></article>`}}
+  return wrap('الصفحة غير موجودة','<a href="#/">الرئيسية</a>');
+}
+function render(){$('#main').innerHTML=view();$('#menu').classList.remove('open');scrollTo(0,0)}
+function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('theme',t)}catch{}}
+let t;try{t=localStorage.getItem('theme')}catch{}setTheme(t||'light');
+$('#theme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+$('#burger').onclick=()=>$('#menu').classList.toggle('open');
+fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;const s=d.settings;
+  $('#logo').src=s.logo;$('#name').textContent=document.title=s.site_name;
+  $('#menu').innerHTML=[['','الرئيسية'],['about','من نحن'],['family','عن العائلة'],['branches','فروع العائلة'],...Object.entries(TYPES).map(([k,v])=>[k,v.label])].map(([k,n])=>`<a href="#/${k}">${n}</a>`).join('');
+  $('#foot').innerHTML=`<p>${esc(s.site_name)}</p><div class="row"><a href="${/^https:/.test(s.facebook)?esc(s.facebook):'#'}">فيسبوك</a><a href="mailto:${esc(s.email)}">البريد الإلكتروني</a></div>`;
+  addEventListener('hashchange',render);render();
+}).catch(()=>$('#main').innerHTML='<p class="wrap note">تعذر تحميل data.json. افتح الموقع من رابط GitHub Pages، لا من الملف مباشرة.</p>');
+</script></body></html>
