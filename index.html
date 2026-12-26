@@ -7,7 +7,7 @@
 let D;
 const list=t=>D.items.filter(x=>x.type===t).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
 const card=x=>`<article class="card">${x.image&&!/\.(pdf|mp4)$/.test(x.image)?`<img src="${esc(x.image)}" alt="${esc(x.title)}" loading="lazy">`:''}<h3><a href="#/item/${esc(x.id)}">${esc(x.title)}</a></h3><small>${esc(x.category)}</small><p>${esc(x.summary||x.body.slice(0,140))}</p></article>`;
-const grid=a=>a.length?`<div class="grid">${a.map(card).join('')}</div>`:'<p class="note">نعمل على توثيق هذا الجانب من ذاكرة العائلة، ونرحب بمساهمات أبناء آل المغني.</p>';
+const grid=a=>a.length?`<div class="grid">${a.map(card).join('')}</div>`:'<p class="note">نعمل على توثيق هذا الجانب من ذاكرة العائلة.</p>';
 const branches=()=>`<div class="brs">${D.branches.map(b=>`<a href="#/branch/${encodeURIComponent(b.name)}">${b.image?`<img src="${esc(b.image)}" alt="${esc(b.name)}" loading="lazy">`:esc(b.name)}</a>`).join('')}</div><p class="meta">عرض الأسماء لا يعبّر عن تسلسل نسبي أو ترتيب بين الفروع.</p>`;
 const sec=(title,inner,link,alt)=>`<section${alt?' class="alt"':''}><div class="head"><h2>${title}</h2>${link?`<a href="${link}">عرض الكل</a>`:''}</div>${inner}</section>`;
 const wrap=(title,inner)=>`<div class="wrap"><h1>${esc(title)}</h1>${inner}</div>`;
@@ -27,7 +27,10 @@ function view(){
     return `<article class="wrap"><h1>${esc(x.title)}</h1><div class="meta">${esc([x.category,x.branch,x.type==='person'||x.type==='photo'?'':x.date].filter(Boolean).join(' · '))}</div>${file}<div class="read">${rich(x.summary)}${rich(x.body)}</div></article>`}}
   return wrap('الصفحة غير موجودة','<a href="#/">الرئيسية</a>');
 }
-function render(){$('#main').innerHTML=view();$('#menu').classList.remove('open');scrollTo(0,0)}
+function render(){$('#main').innerHTML=view();$('#menu').classList.remove('open');scrollTo(0,0);reveal()}
+function reveal(){if(!window.IntersectionObserver||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const io=new IntersectionObserver(a=>a.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.15});
+  document.querySelectorAll('.card,.brs a,.head,.read>*,.hero>*,footer>*').forEach((el,i)=>{el.classList.add('rv',i%2?'l':'r');io.observe(el)})}
 function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('theme',t)}catch{}}
 let t;try{t=localStorage.getItem('theme')}catch{}setTheme(t||'light');
 $('#theme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
@@ -35,7 +38,7 @@ $('#burger').onclick=()=>$('#menu').classList.toggle('open');
 fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;const s=d.settings;
   $('#logo').src=s.logo;$('#name').textContent=document.title=s.site_name;
   $('#menu').innerHTML=[['','الرئيسية'],['about','من نحن'],['family','عن العائلة'],['branches','فروع العائلة'],...Object.entries(TYPES).map(([k,v])=>[k,v.label])].map(([k,n])=>`<a href="#/${k}">${n}</a>`).join('');
-  $('#foot').innerHTML=`<p>${esc(s.site_name)}</p><div class="row"><a href="${/^https:/.test(s.facebook)?esc(s.facebook):'#'}">فيسبوك</a><a href="mailto:${esc(s.email)}">البريد الإلكتروني</a></div>`;
+  $('#foot').innerHTML=`<img src="branch0.webp" alt="شعار عائلة المغني"><h3>${esc(s.site_name)}</h3><p>${esc(s.slogan)}</p><div class="contact"><a href="${/^https:/.test(s.facebook)?esc(s.facebook):'#'}">📘 فيسبوك</a><a href="mailto:${esc(s.email)}">✉️ ${esc(s.email)}</a></div><small>© ${new Date().getFullYear()} ${esc(s.site_name)} — جميع الحقوق محفوظة</small>`;
   addEventListener('hashchange',render);render();
 }).catch(()=>$('#main').innerHTML='<p class="wrap note">تعذر تحميل data.json. افتح الموقع من رابط GitHub Pages، لا من الملف مباشرة.</p>');
 </script></body></html>

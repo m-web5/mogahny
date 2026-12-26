@@ -44,7 +44,10 @@ function onSubmit(form,work){form.onsubmit=async e=>{e.preventDefault();const b=
   try{await work(form.elements);say('تم الحفظ. يظهر على الموقع خلال دقيقة أو دقيقتين.')}catch(x){say(x.message)}b.disabled=false}}
 function items(){
   $('#view').innerHTML=`<div class="row">${Object.entries(TYPES).map(([k,v])=>`<button class="ghost" data-new="${k}">+ ${v.one}</button>`).join('')}</div>
+  <button id="nodemo" class="ghost">حذف كل البيانات التجريبية</button>
   <div class="table"><table>${D.items.slice().reverse().map(x=>`<tr><td>${esc(x.title)}</td><td>${TYPES[x.type].one}</td><td><button class="ghost" data-edit="${esc(x.id)}">تعديل</button> <button class="ghost" data-del="${esc(x.id)}">حذف</button></td></tr>`).join('')}</table></div>`;
+  $('#nodemo').onclick=async()=>{if(!confirm('حذف كل البيانات التجريبية؟'))return;
+    try{await save(d=>{d.items=d.items.filter(x=>!x.id.startsWith('demo-'));d.settings.ticker=d.settings.ticker.split('\n').filter(t=>!t.startsWith('[تجريبي]')).join('\n');d.branches.forEach(b=>{if(b.intro.startsWith('[تجريبي]'))b.intro=''})},'حذف البيانات التجريبية');say('تم الحذف.');items()}catch(x){say(x.message)}};
   document.querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>edit({id:String(Date.now()),type:b.dataset.new,title:'',category:'',date:new Date().toLocaleDateString('en-CA'),summary:'',body:'',image:'',branch:''}));
   document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>edit(D.items.find(x=>x.id===b.dataset.edit)));
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('حذف المادة؟'))return;b.disabled=true;
